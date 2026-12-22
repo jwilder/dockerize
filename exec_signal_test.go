@@ -111,3 +111,29 @@ func TestSignalProcessWithTimeoutStopsLiveProcess(t *testing.T) {
 		t.Fatal("sleep was not stopped")
 	}
 }
+
+func TestRunCmdSignaledChildHelper(t *testing.T) {
+	if os.Getenv("RUNCMD_SIGNALED_CHILD_HELPER") != "1" {
+		t.Skip("helper test")
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	wg.Add(1)
+	runCmd(ctx, cancel, "sh", "-c", "kill -KILL $$")
+}
+
+// A child killed by a signal has no exit status. dockerize must report it the
+// way a shell does, as 128 plus the signal number, not as 255.
+func TestRunCmdSignaledChildExitCode(t *testing.T) {
+	cmd := exec.Command(os.Args[0], "-test.run=^TestRunCmdSignaledChildHelper$")
+	cmd.Env = append(os.Environ(), "RUNCMD_SIGNALED_CHILD_HELPER=1")
+
+	err := cmd.Run()
+	exitErr, ok := err.(*exec.ExitError)
+	if !ok {
+		t.Fatalf("expected an exit error from the helper, got %v", err)
+	}
+	if got, want := exitErr.ExitCode(), 128+int(syscall.SIGKILL); got != want {
+		t.Fatalf("expected exit code %d, got %d", want, got)
+	}
+}

@@ -52,6 +52,11 @@ func runCmd(ctx context.Context, cancel context.CancelFunc, cmd string, args ...
 
 		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
 			if status, ok := exitErr.Sys().(syscall.WaitStatus); ok {
+				if status.Signaled() {
+					// ExitStatus() is -1 for a signaled child; use the shell
+					// convention of 128 plus the signal number instead.
+					os.Exit(128 + int(status.Signal()))
+				}
 				os.Exit(status.ExitStatus())
 			}
 		}
